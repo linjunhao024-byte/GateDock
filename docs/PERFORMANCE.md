@@ -67,7 +67,7 @@
 | 定期资源基准 | ~~在固定节点数（260 / 1000）下记录启动时间、内存、空闲 CPU、exe 大小~~ **v0.12.1 已落地**：`scripts/benchmark-runtime.ps1` + `docs/performance-baseline-v0.12.1.json` | 需要每次发版前在同机运行并记录，防止回退 |
 | 前端渲染剖析 | React Profiler / 事件计数验证刷新时面板重渲染范围 | 视测量结果再拆分 context 或继续 memo 化 |
 | 前端首屏拆分 | ~~对 `preview-mock` 与 `StandalonePanel` 已做动态 import；可进一步评估将低频面板与重图表按路由/面板懒加载~~ **v0.13.3 已落地**：`NodeDetail`、诊断/路由/连接/日志/历史/守护/备份中心、`CommandPalette`、`OnboardingWizard` 全部改为 `React.lazy`，主入口 JS 404.26 kB → 248.89 kB（gzip 123.11 kB → 76.77 kB，约 -38.4%） | 降低首屏 JS 解析与常驻内存；首次打开某个面板时异步加载对应 chunk，已配统一 `Suspense` 占位 |
-| 节点列表增量更新 | 大列表刷新时仅更新变化节点，减少 260/1000 节点下整表 diff 与重排 | 降低刷新峰值 CPU；需稳定的节点签名与虚拟列表 key 策略 |
+| 节点列表增量更新 | ~~大列表刷新时仅更新变化节点，减少 260/1000 节点下整表 diff 与重排~~ **v0.14.2 已落地**：`reuseDashboardSnapshot` 复用未变化节点/分组对象及数组引用，筛选排序分组 memo 不再整体失效；节点卡片与列表行因 `memo` 比较器跳过未变化条目 | 降低自动刷新与选择操作的重渲染范围；字段集合集中在 `src/node-snapshot.ts`，新增节点字段需同步更新比较列表 |
 | 配置 SQL 按需读取 | 列表页只取必要列，详情页按节点 ID 再查完整协议字段 | 降低大节点数下反序列化与内存峰值；需要调整 snapshot 与前端类型 |
 | 后端工作线程数 | 审查 watcher / health / guard / history 在托盘隐藏与主窗口可见时的唤醒合并，减少同时活跃线程 | 进一步降低隐藏空闲 CPU；风险是逻辑耦合增加，需要仔细处理并发与退出 |
 | 托盘与主窗通知节流 | 隐藏到托盘时把 `config-changed` / 托盘刷新合并到更长防抖；限制非关键 re-render | 降低后台 CPU 与 WebView2 唤醒次数；需保证状态及时更新 |
