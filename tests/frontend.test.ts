@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildNodeGroupSections } from "../src/node-groups";
+import { reuseDashboardSnapshot, reuseNodeGroupIdentity, reuseNodeIdentity } from "../src/node-snapshot";
 import {
   computeGridColumns,
   parseNodePrefs,
@@ -68,6 +69,7 @@ import {
 import type {
   ClashGroupView,
   ConnectionInfo,
+  Dashboard,
   DelayResult,
   HistoryStats,
   NodeGroupInfo,
@@ -558,4 +560,87 @@ test("virtual grid column count and visible row range stay bounded", () => {
   assert.deepEqual(sliceVirtualRowIndices(offsets, 500, 550), { start: 2, end: 3 });
   assert.deepEqual(sliceVirtualRowIndices(offsets, 700, 900), { start: 3, end: 3 });
   assert.deepEqual(sliceVirtualRowIndices([], 0, 500), { start: 0, end: 0 });
+});
+
+test("dashboard refresh reuses unchanged nodes and groups", () => {
+  const fullNode = (id: string, delay: number, tag = "HK-01"): NodeInfo => ({
+    id,
+    tag,
+    protocol: "vless",
+    address: "example.net",
+    port: 443,
+    network: "raw",
+    security: "reality",
+    sni: "example.net",
+    flow: "",
+    encryption: "none",
+    fingerprint: "chrome",
+    shortId: "ab",
+    transportHost: "",
+    transportPath: "",
+    delay,
+    speed: 0,
+    message: "",
+    subid: "sub",
+    configType: 1,
+    active: false,
+  });
+  const base: Dashboard = {
+    configPath: "C:\\v2rayN",
+    dbPath: "C:\\v2rayN\\guiConfigs\\guiNDB.db",
+    nodes: [fullNode("a", 100), fullNode("b", 120, "JP-01")],
+    nodeGroups: [
+      { id: "sub", name: "Sub" },
+      { id: "other", name: "Other" },
+    ],
+    activeId: "a",
+    activeName: "HK-01",
+    activeProtocol: "vless",
+    activeEndpoint: "example.net:443",
+    activeDelay: 100,
+    proxyPort: 10808,
+    proxyListening: true,
+    tunConfigured: false,
+    tunActive: false,
+    sysProxyType: 0,
+    routingName: "Rules",
+    v2raynRunning: true,
+    runtimeMatches: true,
+    runtimePort: 10808,
+    runtimeAddress: "127.0.0.1",
+    warnings: [],
+    refreshedAt: 1,
+  };
+  const clone = (value: Dashboard): Dashboard => JSON.parse(JSON.stringify(value)) as Dashboard;
+
+  const first = reuseDashboardSnapshot(null, base);
+  assert.equal(first, base);
+
+  const identical = clone(base);
+  identical.refreshedAt = 2;
+  const second = reuseDashboardSnapshot(base, identical);
+  assert.notEqual(second, identical);
+  assert.equal(second.refreshedAt, 2);
+  assert.equal(second.nodes, base.nodes);
+  assert.equal(second.nodeGroups, base.nodeGroups);
+
+  const oneChanged = clone(base);
+  oneChanged.nodes[1].delay = 80;
+  const third = reuseDashboardSnapshot(base, oneChanged);
+  assert.notEqual(third.nodes, base.nodes);
+  assert.equal(third.nodes[0], base.nodes[0]);
+  assert.notEqual(third.nodes[1], base.nodes[1]);
+  assert.equal(third.nodeGroups, base.nodeGroups);
+
+  const reordered = clone(base);
+  reordered.nodes.reverse();
+  const fourth = reuseDashboardSnapshot(base, reordered);
+  assert.equal(fourth.nodes[0], base.nodes[1]);
+  assert.equal(fourth.nodes[1], base.nodes[0]);
+  assert.notEqual(fourth.nodes, base.nodes);
+
+  const groups = reuseNodeGroupIdentity(base.nodeGroups, clone(base).nodeGroups);
+  assert.equal(groups, base.nodeGroups);
+  const nodes = reuseNodeIdentity(base.nodes, [fullNode("a", 101)]);
+  assert.notEqual(nodes[0], base.nodes[0]);
 });

@@ -33,6 +33,7 @@ import VirtualNodeGrid from "./components/VirtualNodeGrid";
 import VirtualNodeList from "./components/VirtualNodeList";
 import NodeTableRow, { NodeTableHeader } from "./components/NodeTableRow";
 import { buildNodeGroupSections } from "./node-groups";
+import { reuseDashboardSnapshot } from "./node-snapshot";
 import {
   filterAndSortNodes,
   loadSavedNodeViews,
@@ -68,6 +69,8 @@ import {
   themePrefLabel,
   type ThemePref,
 } from "./theme-pref";
+
+const EMPTY_DELAY_HISTORY: DelayPoint[] = [];
 
 const StandalonePanel = lazy(() => import("./components/StandalonePanel"));
 const NodeDetail = lazy(() => import("./components/NodeDetail"));
@@ -111,6 +114,7 @@ function loadFavorites(): Set<string> {
 function App() {
   const initialNodePrefs = useRef(loadNodePrefs()).current;
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const dashboardRef = useRef<Dashboard | null>(null);
   const [configPath, setConfigPath] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -420,6 +424,12 @@ function App() {
     document.getElementById(id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
   }
 
+  function applyDashboard(data: Dashboard) {
+    const next = reuseDashboardSnapshot(dashboardRef.current, data);
+    dashboardRef.current = next;
+    setDashboard(next);
+  }
+
   async function bootstrap(pathOverride?: string) {
     urlBatchRunRef.current += 1;
     urlBatchActiveRef.current = false;
@@ -430,7 +440,7 @@ function App() {
     try {
       const path = pathOverride ?? (await invoke<string>("get_v2rayn_path"));
       const data = await invoke<Dashboard>("get_dashboard", { configPath: path });
-      setDashboard(data);
+      applyDashboard(data);
       setConfigPath(data.configPath);
       configPathRef.current = data.configPath;
       setMeasured({});
@@ -445,6 +455,7 @@ function App() {
       });
       void refreshStandaloneMode();
     } catch (err) {
+      dashboardRef.current = null;
       setDashboard(null);
       setError(String(err));
     } finally {
@@ -458,7 +469,7 @@ function App() {
     autoRefreshing.current = true;
     try {
       const data = await invoke<Dashboard>("get_dashboard", { configPath: path });
-      setDashboard(data);
+      applyDashboard(data);
       setConfigPath(data.configPath);
       configPathRef.current = data.configPath;
       if (notify) showToast("已重新读取 v2rayN 配置");
@@ -483,7 +494,7 @@ function App() {
       const data = await invoke<Dashboard>("get_dashboard", {
         configPath: dashboard.configPath,
       });
-      setDashboard(data);
+      applyDashboard(data);
       setConfigPath(data.configPath);
       configPathRef.current = data.configPath;
       void refreshStandaloneMode();
@@ -651,7 +662,7 @@ function App() {
     void runDelayBatch(selectedVisibleNodes, "selected", `已选 ${selectedVisibleNodes.length} 个节点`);
   }
 
-  const nodes = useMemo<NodeInfo[]>(() => dashboard?.nodes ?? [], [dashboard]);
+  const nodes = useMemo<NodeInfo[]>(() => dashboard?.nodes ?? [], [dashboard?.nodes]);
 
   const protocols = useMemo(() => {
     const counts = new Map<string, number>();
@@ -1027,7 +1038,7 @@ function App() {
         node={node}
         active={node.active || node.id === dashboard?.activeId}
         delay={getDelayView(node, measured[node.id])}
-        history={delayHistory[node.id] ?? []}
+        history={delayHistory[node.id] ?? EMPTY_DELAY_HISTORY}
         testing={testingIds.has(node.id)}
         favorite={favorites.has(node.id)}
         selected={selectedIds.has(node.id)}
@@ -1604,7 +1615,7 @@ function App() {
           nodes={nodes}
           configPath={dashboard.configPath}
           delay={detailView}
-          history={delayHistory[selectedNode.id] ?? []}
+          history={delayHistory[selectedNode.id] ?? EMPTY_DELAY_HISTORY}
           testing={testingIds.has(selectedNode.id)}
           favorite={favorites.has(selectedNode.id)}
           urlBatch={urlBatch}
